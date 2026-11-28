@@ -186,7 +186,7 @@
             <input type="search" v-model="matQuery" placeholder="ファイル名・曲名で探す"
               class="w-full mt-2 bg-gray-50 border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
             <div class="flex gap-1 mt-2 overflow-x-auto no-scrollbar">
-              <button v-for="o in [['', 'すべて'], ['nosong', '曲が未設定'], ['audio', '音源だけ']]" :key="o[0]" @click="matFilter = o[0]"
+              <button v-for="o in [['', 'すべて'], ['nosong', '曲が未設定'], ['audio', '音源だけ'], ['inbox', `振り分け待ち ${inboxFiles.length}`]]" :key="o[0]" @click="matFilter = o[0]"
                 class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-black border"
                 :class="matFilter === o[0] ? 'bg-gray-800 border-gray-800 text-white' : 'bg-white border-gray-200 text-gray-500'">{{ o[1] }}</button>
             </div>
@@ -212,37 +212,101 @@
           </div>
           <p v-if="matError" class="mx-2.5 mt-2 text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5 whitespace-pre-line">{{ matError }}</p>
 
-          <div class="mx-2.5 mt-2 space-y-2">
-            <div v-for="f in matFolders" :key="f.key" class="bg-white border rounded-2xl overflow-hidden" :class="f.inbox && f.count ? 'border-amber-300' : 'border-gray-200'">
-              <button @click="matToggle(f.key)" class="w-full flex items-center gap-2.5 px-3 py-2.5 text-left active:bg-gray-50">
-                <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" :class="f.color"><i class="fas" :class="f.icon"></i></span>
-                <span class="flex-grow min-w-0">
-                  <span class="block text-[10px] font-bold text-gray-400 leading-none">{{ f.no }}</span>
-                  <span class="block text-sm font-black text-gray-800 truncate">{{ f.name }}</span>
-                </span>
-                <span v-if="f.inbox && f.count" class="text-[10px] font-black bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">振り分け待ち</span>
-                <span class="text-xs font-bold text-gray-400 tabular-nums">{{ f.count }}</span>
-                <i class="fas text-gray-300 text-xs" :class="matOpen[f.key] ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
-              </button>
-              <div v-if="matOpen[f.key]" class="border-t border-gray-100">
-                <div v-for="g in f.groups" :key="g.path">
-                  <p v-if="g.path" class="px-3 pt-2 pb-1 text-[11px] font-black text-gray-500 bg-gray-50"><i class="far fa-folder mr-1"></i>{{ g.path }}</p>
-                  <div v-for="file in g.files" :key="file.ID" class="flex items-center gap-2 px-3 py-2 border-b border-gray-50 last:border-b-0">
-                    <button @click="openMatFile(file)" class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center"
-                      :class="file.種類 === 'audio' ? (playing && playing.ID === file.ID ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-600') : 'bg-gray-50 text-gray-500'">
-                      <i class="fas" :class="fileIcon(file, playing && playing.ID === file.ID)"></i></button>
-                    <button @click="openMatFile(file)" class="flex-grow min-w-0 text-left">
-                      <span class="block text-[13px] font-bold text-gray-800 truncate">{{ file.ファイル名 }}</span>
-                      <span class="block text-[10px] text-gray-400">{{ file.日付 ? fmtDateShort(file.日付) : '' }} {{ fmtSize(file.サイズ) }}</span>
-                    </button>
-                    <button v-if="!file.自動" @click="openManualFile(file)" aria-label="リンクを直す" class="shrink-0 w-7 h-7 text-gray-400"><i class="fas fa-pen text-xs"></i></button>
-                    <button @click="openFileSongPicker(file)" class="shrink-0 max-w-[7.5rem] truncate text-[11px] font-bold px-2 py-1 rounded-full border"
-                      :class="file.曲ID ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-dashed border-gray-300 text-gray-400'">
-                      <i class="fas fa-music mr-0.5"></i>{{ file.曲ID ? songName(file.曲ID) : '曲' }}</button>
-                  </div>
-                </div>
-                <p v-if="!f.count" class="text-xs text-gray-400 text-center py-3">{{ matQuery || matFilter ? '当てはまる資料はありません' : 'まだ資料がありません' }}</p>
+          <!-- 探しているとき・振り分け待ち: 全フォルダから一覧 -->
+          <div v-if="matFlatMode" class="mx-2.5 mt-2">
+            <div class="flex items-center gap-2 px-1 mb-1.5">
+              <p class="text-xs font-black text-gray-500">{{ matFilter === 'inbox' && !matQuery.trim() ? '振り分け待ち' : '探した結果' }} {{ matFlatFiles.length }}件</p>
+              <button @click="matQuery = ''; if (matFilter === 'inbox') matFilter = ''" class="ml-auto text-[11px] font-bold text-sky-700">フォルダ表示に戻る</button>
+            </div>
+            <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden">
+              <div v-for="file in matFlatFiles" :key="file.ID" class="flex items-center gap-2 px-3 py-2 border-b border-gray-50 last:border-b-0">
+                <button @click="openMatFile(file)" class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center"
+                  :class="file.種類 === 'audio' ? (playing && playing.ID === file.ID ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-600') : 'bg-gray-50 text-gray-500'">
+                  <i class="fas" :class="fileIcon(file, playing && playing.ID === file.ID)"></i></button>
+                <button @click="openMatFile(file)" class="flex-grow min-w-0 text-left">
+                  <span class="block text-[13px] font-bold text-gray-800 truncate">{{ file.ファイル名 }}</span>
+                  <span class="block text-[10px] text-gray-400 truncate"><i class="far fa-folder mr-0.5"></i>{{ fileSegs(file).join(' / ') }}</span>
+                </button>
+                <button @click="matGoTo(fileSegs(file))" aria-label="このフォルダを開く" class="shrink-0 w-7 h-7 text-gray-400"><i class="fas fa-folder-open text-xs"></i></button>
+                <button @click="openFileSongPicker(file)" class="shrink-0 max-w-[6.5rem] truncate text-[11px] font-bold px-2 py-1 rounded-full border"
+                  :class="file.曲ID ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-dashed border-gray-300 text-gray-400'">
+                  <i class="fas fa-music mr-0.5"></i>{{ file.曲ID ? songName(file.曲ID) : '曲' }}</button>
               </div>
+              <p v-if="!matFlatFiles.length" class="text-xs text-gray-400 text-center py-4">当てはまる資料はありません</p>
+            </div>
+          </div>
+
+          <!-- フォルダの中に入って見る(pCloudと同じ形) -->
+          <div v-else class="mx-2.5 mt-2">
+            <div class="flex items-center gap-1.5 mb-2">
+              <button v-if="matPath.length" @click="matUp()" aria-label="1つ上へ"
+                class="shrink-0 w-8 h-8 rounded-full bg-white border border-gray-200 text-gray-600 flex items-center justify-center active:bg-gray-100"><i class="fas fa-arrow-left text-sm"></i></button>
+              <nav class="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar text-[12px] font-bold whitespace-nowrap" aria-label="今いるフォルダ">
+                <template v-for="(c, i) in matCrumbs" :key="i">
+                  <i v-if="i" class="fas fa-chevron-right text-[8px] text-gray-300"></i>
+                  <button @click="matGoTo(matPath.slice(0, i))" :disabled="i === matCrumbs.length - 1"
+                    class="px-1.5 py-1 rounded-md" :class="i === matCrumbs.length - 1 ? 'text-gray-800 font-black' : 'text-sky-700 active:bg-sky-50'">{{ c }}</button>
+                </template>
+              </nav>
+            </div>
+
+            <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden">
+              <!-- フォルダ -->
+              <button v-for="fd in matHere.folders" :key="'d:' + fd.name" @click="matEnter(fd.name)"
+                class="w-full flex items-center gap-2.5 px-3 py-2.5 border-b border-gray-100 last:border-b-0 text-left active:bg-gray-50">
+                <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" :class="fd.meta ? fd.meta.color : (fd.sub === 'rec' ? 'text-violet-600 bg-violet-50' : fd.sub === 'demo' ? 'text-orange-600 bg-orange-50' : 'text-sky-600 bg-sky-50')">
+                  <i class="fas" :class="fd.meta ? fd.meta.icon : fd.sub === 'rec' ? 'fa-compact-disc' : fd.sub === 'demo' ? 'fa-microphone-lines' : 'fa-folder'"></i></span>
+                <span class="flex-grow min-w-0">
+                  <span class="flex items-center gap-1.5 min-w-0">
+                    <span class="text-sm font-black text-gray-800 truncate">{{ fd.name }}</span>
+                    <span v-if="fd.song" class="shrink-0 text-[10px] font-black px-1.5 py-0.5 rounded-full" :class="songStatus(fd.song).badge">{{ songStatus(fd.song).emoji }} {{ songStatus(fd.song).label }}</span>
+                  </span>
+                  <span v-if="fd.song && fd.latest" class="block text-[10px] text-gray-400 truncate"><i class="fas fa-music mr-0.5"></i>最新の音源 {{ fmtDateShort(fd.latest.日付) }}</span>
+                  <span v-else-if="fd.song" class="block text-[10px] text-gray-400">まだ音源はありません</span>
+                  <span v-else-if="fd.songFolderNoSong" class="block text-[10px] font-bold text-amber-600">アプリに曲がありません(中に入って登録できます)</span>
+                  <span v-else-if="fd.date" class="block text-[10px] text-gray-400">{{ fmtDateJaShort(fd.date) }}</span>
+                </span>
+                <span v-if="fd.loose" class="shrink-0 text-[10px] font-black bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">振り分け待ち{{ fd.loose }}</span>
+                <span class="shrink-0 text-xs font-bold text-gray-400 tabular-nums">{{ fd.images && fd.images === fd.count ? `📷${fd.count}` : fd.count }}</span>
+                <i class="fas fa-chevron-right text-gray-300 text-xs"></i>
+              </button>
+
+              <!-- 曲フォルダの中: その曲の情報 -->
+              <div v-if="matHereSong" class="flex items-center gap-2 px-3 py-2 bg-indigo-50/60 border-b border-indigo-100">
+                <span class="text-[10px] font-black px-1.5 py-0.5 rounded-full" :class="songStatus(matHereSong).badge">{{ songStatus(matHereSong).emoji }} {{ songStatus(matHereSong).label }}</span>
+                <span class="flex-grow min-w-0 text-xs font-bold text-indigo-900 truncate">{{ matHereSong.曲名 }}</span>
+                <button @click="openSongModal(matHereSong)" class="shrink-0 text-[11px] font-black text-indigo-700">曲の画面 <i class="fas fa-chevron-right text-[9px]"></i></button>
+              </div>
+              <button v-else-if="matHereSongFolderName" @click="newSongFromFolder(matHereSongFolderName)" class="w-full flex items-center gap-2 px-3 py-2.5 bg-amber-50 border-b border-amber-100 text-left">
+                <i class="fas fa-plus-circle text-amber-500"></i>
+                <span class="flex-grow text-xs font-black text-amber-800">「{{ matHereSongFolderName }}」をアプリに曲として登録する</span>
+              </button>
+
+              <!-- 写真: サムネイル -->
+              <div v-if="matHere.imageFiles.length" class="grid grid-cols-4 gap-0.5 p-0.5 border-b border-gray-100">
+                <button v-for="(file, i) in matHere.imageFiles" :key="file.ID" @click="openLightbox(matHere.imageFiles, i)" class="relative aspect-square bg-gray-100 overflow-hidden">
+                  <img v-if="thumbUrl(file)" :src="thumbUrl(file, 240)" loading="lazy" alt="" class="relative z-10 w-full h-full object-cover" @error="$event.target.style.display = 'none'">
+                  <i class="fas fa-image text-gray-300 absolute inset-0 m-auto w-4 h-4"></i>
+                </button>
+              </div>
+
+              <!-- ファイル -->
+              <div v-for="file in matHere.otherFiles" :key="file.ID" class="flex items-center gap-2 px-3 py-2 border-b border-gray-50 last:border-b-0">
+                <button @click="openMatFile(file)" class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center"
+                  :class="file.種類 === 'audio' ? (playing && playing.ID === file.ID ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-600') : 'bg-gray-50 text-gray-500'">
+                  <i class="fas" :class="fileIcon(file, playing && playing.ID === file.ID)"></i></button>
+                <button @click="openMatFile(file)" class="flex-grow min-w-0 text-left">
+                  <span class="block text-[13px] font-bold text-gray-800 truncate">{{ file.ファイル名 }}</span>
+                  <span class="block text-[10px] text-gray-400">{{ file.日付 ? fmtDateShort(file.日付) : '' }} {{ fmtSize(file.サイズ) }}<span v-if="subKind(file) === 'loose'" class="ml-1 font-bold text-amber-600">振り分け待ち</span></span>
+                </button>
+                <button v-if="!file.自動" @click="openManualFile(file)" aria-label="リンクを直す" class="shrink-0 w-7 h-7 text-gray-400"><i class="fas fa-pen text-xs"></i></button>
+                <button @click="openFileSongPicker(file)" class="shrink-0 max-w-[7.5rem] truncate text-[11px] font-bold px-2 py-1 rounded-full border"
+                  :class="file.曲ID ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-dashed border-gray-300 text-gray-400'">
+                  <i class="fas fa-music mr-0.5"></i>{{ file.曲ID ? songName(file.曲ID) : '曲' }}</button>
+              </div>
+
+              <p v-if="!matHere.folders.length && !matHere.files.length" class="text-xs text-gray-400 text-center py-6">
+                {{ matFilter ? '当てはまる資料はありません' : 'このフォルダは空です' }}</p>
             </div>
           </div>
         </div>
@@ -1398,6 +1462,21 @@
         </div>
       </div>
 
+      <!-- 写真を大きく見る -->
+      <div v-if="lightbox" class="fixed inset-0 z-[60] bg-black flex flex-col" @touchstart.passive="lbTouchStart" @touchend.passive="lbTouchEnd">
+        <div class="flex items-center gap-2 px-3 py-2 text-white">
+          <span class="text-xs font-bold tabular-nums">{{ lightbox.i + 1 }} / {{ lightbox.files.length }}</span>
+          <span class="flex-grow min-w-0 text-[11px] text-gray-400 truncate">{{ lightbox.files[lightbox.i].ファイル名 }}</span>
+          <button @click="openMatFile(lightbox.files[lightbox.i])" class="text-xs font-bold bg-white/15 rounded-full px-3 py-1.5"><i class="fas fa-download mr-1"></i>元の画像</button>
+          <button @click="lightbox = null" aria-label="閉じる" class="w-9 h-9 text-xl"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="flex-grow relative flex items-center justify-center overflow-hidden">
+          <img :key="lightbox.files[lightbox.i].ID" :src="thumbUrl(lightbox.files[lightbox.i], 1600)" alt="" class="max-w-full max-h-full object-contain">
+          <button @click="lightboxMove(-1)" aria-label="前へ" class="absolute left-0 inset-y-0 w-14 text-white/70 text-2xl"><i class="fas fa-chevron-left"></i></button>
+          <button @click="lightboxMove(1)" aria-label="次へ" class="absolute right-0 inset-y-0 w-14 text-white/70 text-2xl"><i class="fas fa-chevron-right"></i></button>
+        </div>
+      </div>
+
       <!-- 音源プレーヤー -->
       <div v-if="playing" class="fixed bottom-[64px] inset-x-0 max-w-md mx-auto z-40 px-2">
         <div class="bg-gray-900 text-white rounded-2xl shadow-xl px-3 py-2">
@@ -2318,6 +2397,7 @@
         };
 
         onMounted(async () => {
+          try { if (history.state && history.state.matPath) history.replaceState(null, ''); } catch (e) { }
           await loadData();
           loadPcloudSettings();
           // 共有リンク(?live=ID)から開いたら、そのライブを直接表示
@@ -2678,7 +2758,7 @@
         const fileKind = (name) => {
           const ext = String(name || '').split('.').pop().toLowerCase();
           if (['mp3', 'wav', 'm4a', 'aac', 'aif', 'aiff', 'flac', 'ogg'].includes(ext)) return 'audio';
-          if (['mp4', 'mov', 'm4v', 'webm', 'avi'].includes(ext)) return 'video';
+          if (['mp4', 'mov', 'm4v', 'webm', 'avi', 'mpg', 'mpeg', '3gp', 'mts'].includes(ext)) return 'video';
           if (['jpg', 'jpeg', 'png', 'gif', 'heic', 'webp', 'psd', 'ai', 'tif', 'tiff'].includes(ext)) return 'image';
           if (ext === 'pdf') return 'pdf';
           if (['txt', 'doc', 'docx', 'md', 'rtf', 'pages', 'xls', 'xlsx', 'csv'].includes(ext)) return 'text';
@@ -2729,7 +2809,6 @@
         const matSyncing = ref(false); const matError = ref(''); const matLastSync = ref('');
         const pcloudLink = ref(''); const pcloudLinkInput = ref('');
         const matToggle = (key) => { matOpen.value = { ...matOpen.value, [key]: !matOpen.value[key] }; };
-        const matOpenInbox = () => { const ib = BAND.folders.find(f => f.inbox); const sf = BAND.folders.find(f => f.songFolders); matOpen.value = { [ib.no]: true, ...(sf ? { [sf.no]: true } : {}) }; matFilter.value = ''; currentPage.value = 'materials'; };
         const matFolders = computed(() => {
           const q = matQuery.value.trim().toLowerCase();
           const hit = (f) => (!q || [f.ファイル名, f.パス, f.曲ID ? songName(f.曲ID) : ''].some(x => String(x || '').toLowerCase().includes(q)))
@@ -2779,13 +2858,129 @@
           if (!top || !top.songFolders || ids.length < 2) return null;
           return folderSong.get(ids[1]) || null;
         };
+        const validYmd = (y, m, d) => +m >= 1 && +m <= 12 && +d >= 1 && +d <= 31 ? `${y}-${m}-${d}` : '';
         const dateFromName = (name) => {
           const n = String(name || '').normalize('NFKC');
-          let m = n.match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})/);
-          if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+          let m = n.match(/(?:^|\D)(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})(?:\D|$)/);
+          if (m && validYmd(m[1], m[2], m[3])) return validYmd(m[1], m[2], m[3]);
+          // 251012 のような 年2桁+月日 (名前の頭か、区切りの後ろにあるもの)
+          m = n.match(/(?:^|[\s_\-(])(\d{2})(\d{2})(\d{2})(?=$|[\s_\-).])/);
+          if (m && validYmd('20' + m[1], m[2], m[3])) return validYmd('20' + m[1], m[2], m[3]);
           return '';
         };
+        // ファイル名 → 深いフォルダの順に日付を探す
+        const dateFromParts = (name, dirs) => dateFromName(name) || [...dirs].reverse().map(dateFromName).find(Boolean) || '';
         const ymd = (d) => { const x = new Date(d); return isNaN(x) ? '' : `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+
+        // ===== 資料: フォルダの中に入って見る(パンくず・戻る操作つき) =====
+        const matPath = ref([]); // 例: ['00_マスター音源', 'ナイトライナー', 'デモ']
+        const fileSegs = (f) => [f.フォルダ || 'そのほか', ...String(f.パス || '').split(' / ').filter(Boolean)];
+        const topMeta = (name) => { const no = (String(name || '').match(/^(\d{2})/) || [])[1]; return BAND.folders.find(x => x.no === no) || null; };
+        const isSongFolderLevel = (path) => path.length === 1 && !!(topMeta(path[0]) || {}).songFolders;
+        const songForFolder = (name) => {
+          const sf = songFolderList.value.find(x => x.name === name);
+          return (sf && db.value.songs.find(sg => String(sg.pcloud_folder_id || '') === sf.id))
+            || db.value.songs.find(sg => [sg.曲名, ...(sg.別名 || [])].some(n => normName(n) === normName(name))) || null;
+        };
+        const matPassFilter = (f) => (matFilter.value !== 'nosong' || !f.曲ID) && (matFilter.value !== 'audio' || f.種類 === 'audio');
+        const fmtDateJaShort = (ds) => { const m = String(ds || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[1]}/${+m[2]}/${+m[3]}` : ''; };
+        const matHere = computed(() => {
+          const path = matPath.value, depth = path.length;
+          const folders = new Map(), files = [];
+          const addFolder = (name) => { if (!folders.has(name)) folders.set(name, { name, count: 0, images: 0, loose: 0 }); return folders.get(name); };
+          db.value.files.forEach(f => {
+            const seg = fileSegs(f);
+            for (let i = 0; i < depth; i++) if (seg[i] !== path[i]) return;
+            if (seg.length === depth) { if (matPassFilter(f)) files.push(f); return; }
+            const fd = addFolder(seg[depth]);
+            if (!matPassFilter(f)) return;
+            fd.count++;
+            if (f.種類 === 'image') fd.images++;
+            if (subKind(f) === 'loose' || ((topMeta(seg[0]) || {}).inbox && !f.曲ID)) fd.loose++;
+          });
+          // 空のフォルダも出す: 一番上のフォルダ / 00の曲フォルダ / 曲フォルダの中の2つ
+          if (!matFilter.value) {
+            if (depth === 0) BAND.folders.forEach(m => { if (!m.legacy && ![...folders.keys()].some(k => topMeta(k) === m)) addFolder(`${m.no}_${m.name}`); });
+            if (isSongFolderLevel(path)) songFolderList.value.forEach(sf => addFolder(sf.name));
+            if (depth === 2 && (topMeta(path[0]) || {}).songFolders) [subNames.value.rec, subNames.value.demo].forEach(addFolder);
+          }
+          const subOrder = (n) => normName(n) === normName(subNames.value.rec) ? 0 : normName(n) === normName(subNames.value.demo) ? 1 : 2;
+          const list = [...folders.values()]
+            .filter(fd => !matFilter.value || fd.count)
+            .map(fd => {
+              const meta = depth === 0 ? topMeta(fd.name) : null;
+              const song = isSongFolderLevel(path) ? songForFolder(fd.name) : null;
+              const sub = depth === 2 && (topMeta(path[0]) || {}).songFolders ? ['rec', 'demo', ''][subOrder(fd.name)] : '';
+              return { ...fd, meta, song, sub, latest: song ? latestDemo(song.ID) : null,
+                songFolderNoSong: isSongFolderLevel(path) && !song, date: depth >= 1 ? dateFromName(fd.name) : '' };
+            })
+            .sort((a, b) => depth === 0
+              ? (BAND.folders.indexOf(a.meta) + 1 || 99) - (BAND.folders.indexOf(b.meta) + 1 || 99) || a.name.localeCompare(b.name, 'ja', { numeric: true })
+              : (subOrder(a.name) - subOrder(b.name)) || a.name.localeCompare(b.name, 'ja', { numeric: true }));
+          files.sort(byNewest);
+          const imageFiles = files.filter(f => f.種類 === 'image' && f.自動 && f.pcloud_id).sort((a, b) => String(a.ファイル名).localeCompare(String(b.ファイル名), 'ja', { numeric: true }));
+          return { folders: list, files, imageFiles, otherFiles: files.filter(f => !imageFiles.includes(f)) };
+        });
+        const matCrumbs = computed(() => [BAND.name, ...matPath.value]);
+        // 曲フォルダ(00_マスター音源/曲名)の中にいるとき、その曲
+        const matHereSongFolderName = computed(() => matPath.value.length >= 2 && (topMeta(matPath.value[0]) || {}).songFolders ? matPath.value[1] : '');
+        const matHereSong = computed(() => matHereSongFolderName.value ? songForFolder(matHereSongFolderName.value) : null);
+        // 探しているとき・振り分け待ちを選んだときは、全フォルダから一覧で出す
+        const matFlatMode = computed(() => !!matQuery.value.trim() || matFilter.value === 'inbox');
+        const matFlatFiles = computed(() => {
+          const q = matQuery.value.trim().toLowerCase();
+          const base = matFilter.value === 'inbox' ? inboxFiles.value : db.value.files.filter(matPassFilter);
+          return base.filter(f => !q || [f.ファイル名, f.フォルダ, f.パス, f.曲ID ? songName(f.曲ID) : ''].some(x => String(x || '').toLowerCase().includes(q)))
+            .sort((a, b) => fileSegs(a).join('/').localeCompare(fileSegs(b).join('/'), 'ja', { numeric: true }) || byNewest(a, b));
+        });
+        // ブラウザの履歴は、今いるフォルダの深さと同じだけ積む(戻る操作 = 1つ上のフォルダ)
+        const matGoTo = (path) => {
+          const cur = matPath.value;
+          const common = cur.length <= path.length && cur.every((x, i) => x === path[i]);
+          const isAncestor = path.length < cur.length && path.every((x, i) => x === cur[i]);
+          matQuery.value = ''; if (matFilter.value === 'inbox') matFilter.value = '';
+          if (isAncestor) { history.go(path.length - cur.length); return; }
+          if (!common) {
+            // 別の枝へ: いったん一番上まで戻ってから積み直す
+            const steps = cur.length;
+            const target = [...path];
+            if (steps) { pendingMatPath = target; history.go(-steps); return; }
+          }
+          for (let i = common ? cur.length : 0; i < path.length; i++) history.pushState({ matPath: path.slice(0, i + 1) }, '');
+          matPath.value = [...path]; window.scrollTo(0, 0);
+        };
+        let pendingMatPath = null;
+        const matEnter = (name) => matGoTo([...matPath.value, name]);
+        const matUp = () => matGoTo(matPath.value.slice(0, -1));
+        window.addEventListener('popstate', (e) => {
+          matPath.value = (e.state && Array.isArray(e.state.matPath)) ? e.state.matPath : [];
+          if (pendingMatPath) { const t = pendingMatPath; pendingMatPath = null; if (matPath.value.length === 0) matGoTo(t); }
+          window.scrollTo(0, 0);
+        });
+        // ほかのタブへ移るときは、資料タブで積んだ履歴を片づける
+        Vue.watch(currentPage, (p, old) => { if (old === 'materials' && p !== 'materials' && matPath.value.length) { const n = matPath.value.length; matPath.value = []; history.go(-n); } });
+        const matOpenInbox = () => { matQuery.value = ''; matFilter.value = 'inbox'; currentPage.value = 'materials'; };
+        const newSongFromFolder = async (name) => {
+          const sf = songFolderList.value.find(x => x.name === name);
+          if (!confirm(`「${name}」を曲として登録しますか?`)) return;
+          try {
+            const res = await callApi('saveSong', { 曲名: name, ステータス: 'idea', やること: [], 別名: [], '時間(分)': 0, '時間(秒)': 0, 演奏回数: 0, pcloud_folder_id: sf ? sf.id : null, 更新日時: new Date().toISOString() });
+            db.value.songs.push(res);
+            showToast(`「${name}」を登録しました。同期すると中の音源がつながります`);
+          } catch (e) { alert(e.message); }
+        };
+        // 写真: pCloudの縮小画像を使う
+        const thumbUrl = (file, size = 240) => {
+          const link = parsePcloudLink(file.URL || pcloudLink.value);
+          if (!link || !file.pcloud_id) return '';
+          return `${link.api}/getpubthumb?` + new URLSearchParams({ code: link.code, fileid: file.pcloud_id, size: `${size}x${size}`, crop: size <= 400 ? 1 : 0, type: 'auto' });
+        };
+        const lightbox = ref(null);
+        const openLightbox = (files, i) => { lightbox.value = { files, i }; };
+        const lightboxMove = (d) => { const lb = lightbox.value; if (!lb) return; lb.i = (lb.i + d + lb.files.length) % lb.files.length; };
+        let lbTouchX = null;
+        const lbTouchStart = (e) => { lbTouchX = e.touches[0].clientX; };
+        const lbTouchEnd = (e) => { if (lbTouchX == null) return; const dx = e.changedTouches[0].clientX - lbTouchX; lbTouchX = null; if (Math.abs(dx) > 40) lightboxMove(dx < 0 ? 1 : -1); };
 
         const loadPcloudSettings = async () => {
           try {
@@ -2856,7 +3051,7 @@
                 ID: old ? old.ID : (crypto.randomUUID ? crypto.randomUUID() : pid + '-' + Date.now()),
                 pcloud_id: pid, 自動: true, ファイル名: c.name, フォルダ: dirs[0] || '', パス: path,
                 URL: pcloudLink.value, 種類: fileKind(c.name), サイズ: c.size || null,
-                日付: dateFromName(c.name) || ymd(c.modified || c.created),
+                日付: dateFromParts(c.name, dirs.slice(1)) || ymd(c.modified || c.created),
                 曲ID: manual ? (old.曲ID || null) : (folderIdSong(dirs, ids, folderSong) || matchSong([...dirs, c.name].join(' ')) || (old && old.曲ID) || null),
                 曲を手で設定: manual, ライブID: old ? old.ライブID || null : null, 備考: old ? old.備考 || null : null,
                 更新日時: new Date().toISOString(),
@@ -3892,6 +4087,8 @@
         return {
           BAND, SONG_STATUSES, songStatus, songStatusFilter, songStatusCount, todoLeft, newTodo, addTodo, workingSongs, songsForPicker, songName,
           songFiles, latestDemo, songFileGroups, inboxFiles, fileIcon, fmtSize, isFinished, hasRecording, subNames, subNamesInput, songFolderList, songFolderName, subKind,
+          matPath, fileSegs, matHere, matCrumbs, matHereSong, matHereSongFolderName, matFlatMode, matFlatFiles, matGoTo, matEnter, matUp, newSongFromFolder,
+          fmtDateJaShort, thumbUrl, lightbox, openLightbox, lightboxMove, lbTouchStart, lbTouchEnd,
           matQuery, matFilter, matOpen, matSettingsOpen, matSyncing, matError, matLastSync, matToggle, matOpenInbox, matFolders,
           pcloudLink, pcloudLinkInput, savePcloudLink, syncPcloud, playing, audioEl, stopPlaying, openMatFile,
           fileSongTarget, fileSongQuery, openFileSongPicker, fileSongCandidates, setFileSong, guessSongName, newSongFromFile,
