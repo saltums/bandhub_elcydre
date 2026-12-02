@@ -136,7 +136,7 @@
               <span class="flex-grow min-w-0 text-sm font-bold text-gray-800 truncate">{{ sg.曲名 }}</span>
               <span v-if="(sg.やること || []).length" class="shrink-0 text-[11px] font-bold tabular-nums" :class="todoLeft(sg).length ? 'text-rose-500' : 'text-emerald-600'">
                 <i class="far fa-square-check mr-0.5"></i>{{ (sg.やること || []).length - todoLeft(sg).length }}/{{ (sg.やること || []).length }}</span>
-              <span v-if="latestDemo(sg.ID)" class="shrink-0 text-[10px] text-gray-400">{{ fmtMD(latestDemo(sg.ID).日付) }}</span>
+              <span v-if="latestDemo(sg.ID)" class="shrink-0 text-[10px] text-gray-400">{{ fmtVerDate(latestDemo(sg.ID).日付) }}</span>
             </button>
             <p v-if="!workingSongs.length" class="text-xs text-gray-400 text-center py-3">制作中の曲はありません</p>
             <button v-if="inboxFiles.length" @click="matOpenInbox()"
@@ -261,7 +261,7 @@
                     <span class="text-sm font-black text-gray-800 truncate">{{ fd.name }}</span>
                     <span v-if="fd.song" class="shrink-0 text-[10px] font-black px-1.5 py-0.5 rounded-full" :class="songStatus(fd.song).badge">{{ songStatus(fd.song).emoji }} {{ songStatus(fd.song).label }}</span>
                   </span>
-                  <span v-if="fd.song && fd.latest" class="block text-[10px] text-gray-400 truncate"><i class="fas fa-music mr-0.5"></i>最新の音源 {{ fmtDateShort(fd.latest.日付) }}</span>
+                  <span v-if="fd.song && fd.latest" class="block text-[10px] text-gray-400 truncate"><i class="fas fa-star mr-0.5 text-rose-400"></i>採用中 {{ fd.latest.日付 ? fmtVerDate(fd.latest.日付) : fd.latest.ファイル名 }}{{ isPickedAuto(fd.song.ID) ? '' : ' ★' }}</span>
                   <span v-else-if="fd.song" class="block text-[10px] text-gray-400">まだ音源はありません</span>
                   <span v-else-if="fd.songFolderNoSong" class="block text-[10px] font-bold text-amber-600">アプリに曲がありません(中に入って登録できます)</span>
                   <span v-else-if="fd.date" class="block text-[10px] text-gray-400">{{ fmtDateJaShort(fd.date) }}</span>
@@ -1543,20 +1543,49 @@
               <p class="text-[10px] text-gray-400 mt-0.5">変えたら、資料タブで「同期」を押すと反映されます。</p>
             </div>
             <div v-if="editSong.ID">
-              <label class="text-xs font-bold text-gray-500 block mb-1">資料 <span class="font-normal text-gray-400">(pCloud)</span></label>
-              <div v-if="songFileGroups(editSong.ID).length" class="space-y-1.5">
-                <div v-for="g in songFileGroups(editSong.ID)" :key="g.key" class="rounded-lg border border-gray-100 overflow-hidden">
+              <div class="flex items-baseline justify-between mb-1">
+                <label class="text-xs font-bold text-gray-500">バージョン <span class="font-normal text-gray-400">{{ songVersions(editSong.ID).length }}件・新しい順</span></label>
+                <button v-if="!isPickedAuto(editSong.ID)" @click="setAdopted(editSong.ID, null)" class="text-[10px] font-bold text-gray-500 underline">自動に戻す</button>
+              </div>
+              <div v-if="latestDemo(editSong.ID)" class="flex items-center gap-2 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-2 mb-1.5">
+                <button @click="openMatFile(latestDemo(editSong.ID))" class="w-8 h-8 shrink-0 rounded-full bg-rose-500 text-white flex items-center justify-center">
+                  <i class="fas" :class="fileIcon(latestDemo(editSong.ID), playing && playing.ID === latestDemo(editSong.ID).ID)"></i></button>
+                <span class="flex-grow min-w-0">
+                  <span class="block text-[10px] font-black text-rose-600">★ 採用中{{ isPickedAuto(editSong.ID) ? '(自動で選択)' : '' }}</span>
+                  <span class="block text-xs font-bold text-gray-800 truncate">{{ latestDemo(editSong.ID).ファイル名 }}</span>
+                </span>
+                <span class="shrink-0 text-[10px] text-gray-500">{{ fmtVerDate(latestDemo(editSong.ID).日付) }}</span>
+              </div>
+              <div v-if="songVersions(editSong.ID).length" class="rounded-lg border border-gray-100 overflow-hidden max-h-56 overflow-y-auto">
+                <div v-for="file in songVersions(editSong.ID)" :key="file.ID" class="flex items-center gap-2 px-2 py-1.5 border-b border-gray-50 last:border-b-0">
+                  <button @click="openMatFile(file)" class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center"
+                    :class="playing && playing.ID === file.ID ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-600'">
+                    <i class="fas text-xs" :class="fileIcon(file, playing && playing.ID === file.ID)"></i></button>
+                  <span class="shrink-0 w-[3.6rem] text-[10px] font-bold text-gray-500 tabular-nums">{{ fmtVerDate(file.日付) }}</span>
+                  <span class="shrink-0 text-[9px] font-black px-1.5 py-0.5 rounded-full" :class="versionLabel(file).cls">{{ versionLabel(file).text }}</span>
+                  <span class="flex-grow min-w-0 text-xs font-bold text-gray-700 truncate">{{ file.ファイル名 }}</span>
+                  <button @click="latestDemo(editSong.ID) && latestDemo(editSong.ID).ID === file.ID && !isPickedAuto(editSong.ID) ? setAdopted(editSong.ID, null) : setAdopted(editSong.ID, file)"
+                    :aria-label="'採用中にする: ' + file.ファイル名" class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center"
+                    :class="latestDemo(editSong.ID) && latestDemo(editSong.ID).ID === file.ID ? (isPickedAuto(editSong.ID) ? 'text-rose-300' : 'text-rose-500') : 'text-gray-300'">
+                    <i class="fas fa-star text-sm"></i></button>
+                </div>
+              </div>
+              <p v-else class="text-[11px] text-gray-400">まだバージョンはありません。pCloudの「00_マスター音源/曲名/{{ subNames.rec }}」か「{{ subNames.demo }}」に入れて同期すると出ます。</p>
+              <p v-if="songVersions(editSong.ID).length > 1" class="text-[10px] text-gray-400 mt-0.5">★を押すと採用中にできます(もう一度押すと自動に戻ります)。</p>
+            </div>
+            <div v-if="editSong.ID && songFileGroups(editSong.ID, true).length">
+              <label class="text-xs font-bold text-gray-500 block mb-1">そのほかの資料 <span class="font-normal text-gray-400">(pCloud)</span></label>
+              <div class="space-y-1.5">
+                <div v-for="g in songFileGroups(editSong.ID, true)" :key="g.key" class="rounded-lg border border-gray-100 overflow-hidden">
                   <p class="px-2 py-1 text-[10px] font-black" :class="g.color"><i class="fas mr-1" :class="g.icon"></i>{{ g.name }}</p>
                   <button v-for="file in g.files" :key="file.ID" @click="openMatFile(file)"
                     class="w-full flex items-center gap-2 px-2 py-1.5 border-t border-gray-50 text-left active:bg-gray-50">
                     <i class="fas w-4 text-center text-sm" :class="[fileIcon(file, playing && playing.ID === file.ID), file.種類 === 'audio' ? 'text-sky-600' : 'text-gray-400']"></i>
                     <span class="flex-grow min-w-0 text-xs font-bold text-gray-700 truncate">{{ file.ファイル名 }}</span>
-                    <span v-if="latestDemo(editSong.ID) && latestDemo(editSong.ID).ID === file.ID" class="shrink-0 text-[9px] font-black bg-rose-500 text-white px-1.5 rounded-full">最新</span>
                     <span class="shrink-0 text-[10px] text-gray-400">{{ file.日付 ? fmtMD(file.日付) : '' }}</span>
                   </button>
                 </div>
               </div>
-              <p v-else class="text-[11px] text-gray-400">まだつながっている資料はありません。資料タブで、ファイルの「曲」から選ぶとここに出ます。</p>
             </div>
             <div>
               <label class="text-xs font-bold text-gray-500 block mb-1">ファイル名での呼び方 <span class="font-normal text-gray-400">(カンマ区切り・仮タイトルなど)</span></label>
@@ -2781,13 +2810,43 @@
           return 'loose';
         };
         const byNewest = (a, b) => fileDate(b).localeCompare(fileDate(a)) || String(b.ファイル名).localeCompare(String(a.ファイル名), 'ja', { numeric: true });
-        // 最新の音源: レコーディング済みがあればそれ、なければデモの一番新しいもの
-        const latestDemo = (songId) => {
-          const au = songFiles(songId).filter(f => f.種類 === 'audio');
-          return au.filter(f => subKind(f) === 'rec').sort(byNewest)[0] || au.filter(f => subKind(f) === 'demo').sort(byNewest)[0] || au.sort(byNewest)[0] || null;
+        // ===== バージョン: 00_マスター音源/曲名/(レコーディング済み|デモ) の音源・動画 =====
+        const songVersions = (songId) => songFiles(songId)
+          .filter(f => ['rec', 'demo'].includes(subKind(f)) && ['audio', 'video'].includes(f.種類)).sort(byNewest);
+        // 自動: レコーディング済みの最新 → デモの最新(音源を優先、なければ動画)
+        const autoVersion = (songId) => {
+          const vs = songVersions(songId), au = vs.filter(f => f.種類 === 'audio');
+          return au.find(f => subKind(f) === 'rec') || au.find(f => subKind(f) === 'demo') || vs[0]
+            || songFiles(songId).filter(f => f.種類 === 'audio').sort(byNewest)[0] || null;
+        };
+        // 手で選んだ「採用中」(曲に pCloud のファイルIDで覚える)
+        const pickedVersion = (songId) => {
+          const sg = db.value.songs.find(x => x.ID === songId);
+          if (!sg || !sg.採用中) return null;
+          return songFiles(songId).find(f => String(f.pcloud_id || f.ID) === String(sg.採用中)) || null;
+        };
+        // 採用中のバージョン(選んでいなければ自動)。ホーム・資料タブ・曲の画面で同じものを使う
+        const latestDemo = (songId) => pickedVersion(songId) || autoVersion(songId);
+        const isPickedAuto = (songId) => !pickedVersion(songId);
+        const fmtVerDate = (ds) => {
+          const m = String(ds || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return '';
+          return +m[1] === new Date().getFullYear() ? `${+m[2]}/${+m[3]}` : `${m[1]}/${+m[2]}/${+m[3]}`;
+        };
+        const versionLabel = (f) => subKind(f) === 'rec'
+          ? { text: subNames.value.rec, cls: 'bg-violet-100 text-violet-700' }
+          : { text: subNames.value.demo, cls: 'bg-orange-100 text-orange-700' };
+        // 採用中にする / 外す(外すと自動に戻る)。押したらすぐ保存
+        const setAdopted = async (songId, file) => {
+          const v = file ? String(file.pcloud_id || file.ID) : null;
+          try {
+            await sb(`songs?ID=eq.${encodeURIComponent(songId)}`, { method: 'PATCH', body: { 採用中: v } });
+            const sg = db.value.songs.find(x => x.ID === songId); if (sg) sg.採用中 = v;
+            if (editSong.value && editSong.value.ID === songId) editSong.value.採用中 = v;
+            showToast(file ? `「${file.ファイル名}」を採用中にしました` : '採用中を自動に戻しました');
+          } catch (e) { alert(e.message); }
         };
         const hasRecording = (songId) => songFiles(songId).some(f => f.種類 === 'audio' && subKind(f) === 'rec');
-        const songFileGroups = (songId) => {
+        const songFileGroups = (songId, skipVersions = false) => {
           const files = songFiles(songId);
           const groups = [];
           BAND.folders.forEach(f => {
@@ -2799,7 +2858,7 @@
           });
           const other = files.filter(x => !folderOf(x));
           if (other.length) groups.push({ key: 'other', name: 'そのほか', icon: 'fa-folder', color: 'text-gray-600 bg-gray-50', files: other });
-          return groups.filter(g => g.files.length);
+          return groups.filter(g => g.files.length && !(skipVersions && /(rec|demo)$/.test(g.key)));
         };
         const inboxFiles = computed(() => db.value.files.filter(f => ((folderOf(f) || {}).inbox && !f.曲ID) || subKind(f) === 'loose'));
         const songFolderList = ref([]); // 00_マスター音源 の中の曲フォルダ [{id, name}]
@@ -4086,7 +4145,7 @@
 
         return {
           BAND, SONG_STATUSES, songStatus, songStatusFilter, songStatusCount, todoLeft, newTodo, addTodo, workingSongs, songsForPicker, songName,
-          songFiles, latestDemo, songFileGroups, inboxFiles, fileIcon, fmtSize, isFinished, hasRecording, subNames, subNamesInput, songFolderList, songFolderName, subKind,
+          songFiles, latestDemo, songFileGroups, songVersions, isPickedAuto, versionLabel, setAdopted, fmtVerDate, inboxFiles, fileIcon, fmtSize, isFinished, hasRecording, subNames, subNamesInput, songFolderList, songFolderName, subKind,
           matPath, fileSegs, matHere, matCrumbs, matHereSong, matHereSongFolderName, matFlatMode, matFlatFiles, matGoTo, matEnter, matUp, newSongFromFolder,
           fmtDateJaShort, thumbUrl, lightbox, openLightbox, lightboxMove, lbTouchStart, lbTouchEnd,
           matQuery, matFilter, matOpen, matSettingsOpen, matSyncing, matError, matLastSync, matToggle, matOpenInbox, matFolders,
